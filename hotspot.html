@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wi-Fi পেমেন্ট ও অ্যাপ্রুভাল প্যানেল</title>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; }
+    body { margin: 0; background: #f3f6fb; color: #1f2937; padding: 20px; }
+    .container { max-width: 960px; margin: 0 auto; }
+    .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+    .tab-btn {
+      padding: 10px 18px; border: none; border-radius: 8px;
+      cursor: pointer; font-weight: bold; background: #dce3f0; color: #1f2937;
+    }
+    .tab-btn.active { background: #1d4ed8; color: #fff; }
+    .card {
+      background: #fff; border-radius: 12px; padding: 20px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06); margin-bottom: 20px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    label { display: block; font-size: 14px; margin-bottom: 6px; font-weight: bold; }
+    input, select {
+      width: 100%; padding: 10px; border: 1px solid #cbd5e1;
+      border-radius: 8px; font-size: 14px;
+    }
+    .submit-btn {
+      margin-top: 16px; padding: 11px 20px; background: #16a34a;
+      color: #fff; border: none; border-radius: 8px; cursor: pointer; font-weight: bold;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { padding: 10px; border-bottom: 1px solid #e5e7eb; text-align: left; font-size: 14px; }
+    .badge { padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: bold; }
+    .pending { background: #fef3c7; color: #92400e; }
+    .approved { background: #dcfce7; color: #166534; }
+    .rejected { background: #fee2e2; color: #991b1b; }
+    .action-btn {
+      padding: 6px 10px; border: none; border-radius: 6px;
+      cursor: pointer; font-size: 12px; font-weight: bold; margin-right: 6px;
+    }
+    .approve-btn { background: #15803d; color: #fff; }
+    .reject-btn { background: #dc2626; color: #fff; }
+    .hidden { display: none; }
+    .note { font-size: 13px; color: #475569; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Wi-Fi পেমেন্ট সাবমিশন ও অ্যাডমিন অ্যাপ্রুভাল প্যানেল</h2>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('user')">ইউজার পেমেন্ট ফর্ম</button>
+      <button class="tab-btn" onclick="switchTab('admin')">অ্যাডমিন প্যানেল</button>
+    </div>
+
+    <!-- User Form -->
+    <div id="userSection" class="card">
+      <h3>পেমেন্ট তথ্য সাবমিট করুন</h3>
+      <p class="note">bKash বা Nagad-এ পেমেন্ট করার পর নিচের তথ্য ও ট্রানজেকশন আইডি (TrxID) দিন।</p>
+      <form id="paymentForm">
+        <div class="grid">
+          <div>
+            <label>ইউজার নাম / মোবাইল</label>
+            <input type="text" id="userName" placeholder="যেমন: 017XXXXXXXX" required />
+          </div>
+          <div>
+            <label>ডিভাইস MAC Address</label>
+            <input type="text" id="macAddress" placeholder="যেমন: AA:BB:CC:11:22:33" required />
+          </div>
+          <div>
+            <label>পেমেন্ট মাধ্যম</label>
+            <select id="method">
+              <option value="bKash">bKash</option>
+              <option value="Nagad">Nagad</option>
+              <option value="Rocket">Rocket</option>
+            </select>
+          </div>
+          <div>
+            <label>Transaction ID (TrxID)</label>
+            <input type="text" id="trxId" placeholder="যেমন: 9A8B7C6D5E" required />
+          </div>
+        </div>
+        <button type="submit" class="submit-btn">সাবমিট করুন</button>
+      </form>
+    </div>
+
+    <!-- Admin Panel -->
+    <div id="adminSection" class="card hidden">
+      <h3>পেন্ডিং ও অনুমোদিত রিকোয়েস্ট</h3>
+      <p class="note">TrxID যাচাই করে Approve বা Reject করুন। Approve করলে MAC Address কপি করে রাউটারে Allowlist-এ যুক্ত করতে হবে।</p>
+      <table>
+        <thead>
+          <tr>
+            <th>ইউজার</th>
+            <th>MAC Address</th>
+            <th>মাধ্যম</th>
+            <th>TrxID</th>
+            <th>স্ট্যাটাস</th>
+            <th>অ্যাকশন</th>
+          </tr>
+        </thead>
+        <tbody id="requestTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "wifi_payment_requests_v1";
+
+    function getRequests() {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    }
+
+    function saveRequests(data) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function switchTab(tab) {
+      const isUser = tab === "user";
+      document.getElementById("userSection").classList.toggle("hidden", !isUser);
+      document.getElementById("adminSection").classList.toggle("hidden", isUser);
+      const btns = document.querySelectorAll(".tab-btn");
+      btns[0].classList.toggle("active", isUser);
+      btns[1].classList.toggle("active", !isUser);
+      renderTable();
+    }
+
+    document.getElementById("paymentForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const newReq = {
+        id: Date.now(),
+        userName: document.getElementById("userName").value.trim(),
+        macAddress: document.getElementById("macAddress").value.trim().toUpperCase(),
+        method: document.getElementById("method").value,
+        trxId: document.getElementById("trxId").value.trim().toUpperCase(),
+        status: "Pending"
+      };
+      const list = getRequests();
+      list.unshift(newReq);
+      saveRequests(list);
+      this.reset();
+      alert("আপনার পেমেন্ট রিকোয়েস্ট জমা হয়েছে। অ্যাডমিন যাচাই করে অনুমোদন দেবেন।");
+      renderTable();
+    });
+
+    function updateStatus(id, status) {
+      const list = getRequests().map(item => item.id === id ? { ...item, status } : item);
+      saveRequests(list);
+      renderTable();
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById("requestTableBody");
+      const list = getRequests();
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="6">কোনো রিকোয়েস্ট পাওয়া যায়নি।</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(item => {
+        const badgeClass = item.status === "Approved"
+          ? "approved"
+          : item.status === "Rejected" ? "rejected" : "pending";
+        return `
+          <tr>
+            <td>${item.userName}</td>
+            <td><strong>${item.macAddress}</strong></td>
+            <td>${item.method}</td>
+            <td>${item.trxId}</td>
+            <td><span class="badge ${badgeClass}">${item.status}</span></td>
+            <td>
+              <button class="action-btn approve-btn" onclick="updateStatus(${item.id}, 'Approved')">Approve</button>
+              <button class="action-btn reject-btn" onclick="updateStatus(${item.id}, 'Rejected')">Reject</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    renderTable();
+  </script>
+</body>
+</html>
